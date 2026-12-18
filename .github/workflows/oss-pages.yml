@@ -1,0 +1,40 @@
+name: OSS pages deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  # Two jobs, as GitHub's own Pages starter workflows do: deploy-pages lists the run's artifacts once, and right after an
+  # upload in the same job that list can still be empty ("No artifacts named github-pages", 2026-12-10, twice in a row;
+  # actions/deploy-pages#451). A separate job starts only after the upload job has finished.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: YouVersion app key into yv/config.js from the repo secret (never committed)
+        env:
+          YVP_APP_KEY: ${{ secrets.YVP_APP_KEY }}
+        run: |
+          if [ -f yv/config.js ] && [ -n "$YVP_APP_KEY" ]; then
+            python3 -c "import os, pathlib; p = pathlib.Path('yv/config.js'); p.write_text(p.read_text().replace('__OWS_YVP_APP_KEY__', os.environ['YVP_APP_KEY']))"
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
